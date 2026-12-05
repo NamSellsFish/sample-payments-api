@@ -1,0 +1,61 @@
+name: CI, Security Scan & Gated Staging Deploy
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+# Least privilege: restrict GITHUB_TOKEN globally to read-only contents
+permissions:
+  contents: read
+
+jobs:
+  test-and-lint:
+    name: Build, Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --coverage
+      - name: Upload Test Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: coverage/
+
+  security-scan-sarif:
+    name: Code Scanning (SARIF)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # Scoped ONLY to the job uploading SARIF
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+
+  deploy-staging:
+    name: Deploy to Staging (Human-Gated)
+    needs: [ test-and-lint, security-scan-sarif ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Environment configured in Repo Settings > Environments with Required Reviewers
+    environment:
+      name: staging
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Deploy release artifact
+        run: echo "Deploying verified commit $GITHUB_SHA after environment approval..."

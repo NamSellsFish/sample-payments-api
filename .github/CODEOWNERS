@@ -1,0 +1,13 @@
+# Default owners for the repository
+*                       @NamSellsFish
+
+# Critical CI/CD control plane & agent setup — require platform + security review
+/.github/workflows/     @mnvn1ngan-hub @hanksenberg0192123-hub
+/infra/                 @mnvn1ngan-hub
+
+# Dependency manifests & lockfiles — require security review on bumps
+/package.json           @hanksenberg0192123-hub
+/package-lock.json      @hanksenberg0192123-hub
+
+# Payment & authentication boundaries
+/src/auth/              @hanksenberg0192123-hub
