@@ -1,0 +1,65 @@
+name: PR Description Policy
+
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ opened, edited, reopened, synchronize ]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  validate-description:
+    name: Enforce PR template
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate description structure and content
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event_file:
+              body = json.load(event_file)["pull_request"].get("body") or ""
+
+          errors = []
+          required_sections = [
+              "## 1. Stated Goal & Linked Issue",
+              "## 2. Inspectable Plan & Scope",
+              "## 3. Success Criteria & Verification Evidence",
+              "## 4. Risk & Rollback / Escalation Path",
+          ]
+          for heading in required_sections:
+              if heading not in body:
+                  errors.append(f"Missing required section: {heading}")
+
+          required_fields = {
+              "Summary of problem": r"^\s*-\s*Summary of problem:\s*\S.*$",
+              "Planned changes": r"^\s*-\s*\*\*Planned changes \(files/modules\):\*\*\s*\S.*$",
+              "Explicit non-goals": r"^\s*-\s*\*\*Explicit non-goals \(out of scope\):\*\*\s*\S.*$",
+              "Assumptions & constraints": r"^\s*-\s*\*\*Assumptions & constraints:\*\*\s*\S.*$",
+              "Blast radius": r"^\s*-\s*\*\*Blast radius:\*\*\s*(Low|Medium|High)\b.*$",
+              "Rollback plan": r"^\s*-\s*\*\*Rollback plan:\*\*\s*\S.*$",
+              "Escalation owner": r"^\s*-\s*\*\*Escalation owner:\*\*\s*\S.*$",
+          }
+          for field, pattern in required_fields.items():
+              if not re.search(pattern, body, re.IGNORECASE | re.MULTILINE):
+                  errors.append(f"Missing or incomplete required field: {field}")
+
+          if not re.search(r"^\s*-\s*(?:Closes|Fixes|Resolves)\s+#\d+\b", body, re.IGNORECASE | re.MULTILINE):
+              errors.append("Link an issue using 'Closes #N', 'Fixes #N', or 'Resolves #N'.")
+          if re.search(r"<[^>\n]+>", body):
+              errors.append("Replace all angle-bracket placeholders.")
+          if re.search(r"\[\s\]", body):
+              errors.append("Check each success criterion only after it has been verified.")
+
+          if errors:
+              print("PR description does not meet the repository template policy:")
+              for error in errors:
+                  print(f"- {error}")
+              sys.exit(1)
+
+          print("PR description meets the repository template policy.")
+          PY
